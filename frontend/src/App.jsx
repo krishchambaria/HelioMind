@@ -1,6 +1,7 @@
-import { useState, useCallback } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { useState, useCallback, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
+import { useAuth } from './hooks/useAuth';
 import ProtectedRoute from './authentication/ProtectedRoute';
 import PublicOnlyRoute from './authentication/PublicOnlyRoute';
 import MainLayout from './layouts/MainLayout';
@@ -19,10 +20,21 @@ import ResetPassword from './pages/ResetPassword';
 import SolarLoader from './components/SolarLoader/SolarLoader';
 
 export default function App() {
-  const [loading, setLoading] = useState(true);
+  const { user, loading: authLoading } = useAuth();
+  const { pathname } = useLocation();
+
+  // The intro is only for a logged-out visitor who lands on "/". It is never
+  // shown on a protected URL, and never before the Supabase session is restored.
+  const [introPending, setIntroPending] = useState(() => window.location.pathname === '/');
+
+  useEffect(() => {
+    if (!authLoading && (user || pathname !== '/')) setIntroPending(false);
+  }, [authLoading, user, pathname]);
+
+  const loading = introPending && !authLoading && !user;
 
   const handleLoadingComplete = useCallback(() => {
-    setLoading(false);
+    setIntroPending(false);
   }, []);
 
   return (

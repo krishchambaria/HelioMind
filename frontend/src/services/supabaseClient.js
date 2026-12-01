@@ -23,17 +23,31 @@ export const getRememberMe = () => {
 
 // Session lives in localStorage when "remember me" is on, otherwise in sessionStorage.
 const authStorage = {
-  getItem: (key) => sessionStorage.getItem(key) ?? localStorage.getItem(key),
+  getItem: (key) => {
+    try {
+      return sessionStorage.getItem(key) ?? localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
   setItem: (key, value) => {
-    const [target, other] = getRememberMe()
-      ? [localStorage, sessionStorage]
-      : [sessionStorage, localStorage];
-    other.removeItem(key);
-    target.setItem(key, value);
+    try {
+      const [target, other] = getRememberMe()
+        ? [localStorage, sessionStorage]
+        : [sessionStorage, localStorage];
+      other.removeItem(key);
+      target.setItem(key, value);
+    } catch {
+      /* storage unavailable */
+    }
   },
   removeItem: (key) => {
-    sessionStorage.removeItem(key);
-    localStorage.removeItem(key);
+    try {
+      sessionStorage.removeItem(key);
+      localStorage.removeItem(key);
+    } catch {
+      /* storage unavailable */
+    }
   },
 };
 

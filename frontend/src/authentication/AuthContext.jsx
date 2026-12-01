@@ -13,18 +13,37 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!supabase) return undefined;
 
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
+    let active = true;
+    let settled = false; // true once any auth event has delivered a session state
 
+    // Subscribe first so no event is missed; INITIAL_SESSION carries the restored session.
     const { data: listener } = supabase.auth.onAuthStateChange((event, next) => {
+      if (!active) return;
+      settled = true;
       setSession(next);
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
       if (event === 'SIGNED_OUT') setRecovery(false);
       setLoading(false);
     });
-    return () => listener.subscription.unsubscribe();
+
+    // Explicitly wait for the stored session; never overwrite newer listener state.
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        if (!settled) setSession(data.session);
+      })
+      .catch(() => {
+        /* treat as no session */
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
   }, []);
 
   const signIn = useCallback(async ({ email, password, remember }) => {
