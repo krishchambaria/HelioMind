@@ -11,3 +11,16 @@ export const env = {
 };
 
 export const isApiConfigured = Boolean(apiBaseUrl);
+
+// The backend serves every route under /api/v1 (see backend API_PREFIX). A bare origin such as
+// https://<service>.onrender.com sends requests to /monitoring/..., /health, ... which all answer 404. Console hint only.
+try {
+  if (apiBaseUrl && new URL(apiBaseUrl).pathname === '/') {
+    console.warn(
+      `[HelioMind] VITE_API_BASE_URL (${apiBaseUrl}) has no path. The API is normally served under /api/v1, ` +
+        'so it should usually end with /api/v1. If every page reports "API Offline" or "not available from the backend", this is why.',
+    );
+  }
+} catch {
+  /* relative or invalid URL: nothing to check */
+}

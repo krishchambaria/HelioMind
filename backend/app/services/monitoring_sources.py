@@ -112,10 +112,26 @@ class ThingSpeakReadingSource(SupabaseReadingSource):
     def status(self, user_id):
         result = super().status(user_id)
         error = thingspeak.last_error()
-        if error and user_id == get_settings().thingspeak_owner_user_id:
+        if error and thingspeak.is_owner(user_id):
             result.messages = [*result.messages, f"{error}. Showing the last stored readings."]
         return result
 
 
+class IncompleteThingSpeakSource(SupabaseReadingSource):
+    """Used when some THINGSPEAK_* variables are set but a required one is missing. Nothing can be pulled, so only
+    stored rows are served, and the status says so instead of silently looking like an idle device."""
+
+    def status(self, user_id):
+        result = super().status(user_id)
+        result.messages = [*result.messages, "ThingSpeak is not fully configured on the server; no new readings are being pulled."]
+        return result
+
+
 def get_reading_source() -> ReadingSource:
-    return ThingSpeakReadingSource() if thingspeak.is_configured() else SupabaseReadingSource()
+    if thingspeak.is_configured():
+        return ThingSpeakReadingSource()
+    missing = thingspeak.missing_config()
+    if missing:
+        thingspeak.warn_misconfigured(missing)  # logged (throttled) with the exact variable names
+        return IncompleteThingSpeakSource()
+    return SupabaseReadingSource()

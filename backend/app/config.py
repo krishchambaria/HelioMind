@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     app_name: str = "HelioMind API"
     app_version: str = "0.1.0"
     app_env: str = "development"
+    log_level: str = "INFO"  # LOG_LEVEL: DEBUG, INFO, WARNING, ... (applies to the "heliomind" logger)
     api_prefix: str = "/api/v1"
     cors_origins: str = "http://localhost:5173"
 
