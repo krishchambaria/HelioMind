@@ -10,7 +10,7 @@ import PerformanceChart from '../live-monitoring/PerformanceChart';
 import StatusPanel from '../live-monitoring/StatusPanel';
 import { connectionMeta, sourceMeta } from '../live-monitoring/statusMeta';
 import { formatDateTime, formatNumber, pctChange } from '../utils/format';
-
+import SolarChannelSettings from '../live-monitoring/SolarChannelSettings';
 const CARDS = [
   { key: 'voltage', label: 'Voltage', unit: 'V', accent: 'amber' },
   { key: 'current', label: 'Current', unit: 'A', accent: 'cyan' },
@@ -61,6 +61,8 @@ export default function LiveMonitoring() {
           </>
         }
       />
+
+      <SolarChannelSettings />
 
       <div className="mb-4 space-y-2">
         {unavailable && <Alert tone={unavailable.status === 'error' ? 'error' : 'info'}>Readings: {unavailable.message}</Alert>}

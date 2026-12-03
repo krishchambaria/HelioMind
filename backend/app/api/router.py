@@ -9,6 +9,7 @@ from app.api.routes import (
     ml_prediction,
     profile,
     savings,
+    solar_channel,
     solar_tracker,
 )
 
@@ -24,5 +25,6 @@ for module in (
     savings,
     analytics,
     profile,
+    solar_channel,
 ):
     api_router.include_router(module.router)

@@ -27,3 +27,10 @@ before `0007`; if those tables are missing remotely, do not push – see the rep
 | Backend can reach each table, required columns exist, latest-prediction query runs | `cd backend && python -m scripts.check_supabase` |
 | Table, columns, FK, index, RLS, policy and grants | `psql "<db connection string>" -f supabase/tests/prediction_history_verify.sql` (read-only, raises on failure) |
 | Save / latest / user isolation / anon denial | `supabase/tests/prediction_history_rls.sql` (writes inside a transaction that is rolled back; run only when you accept that) |
+
+
+## Per-account ThingSpeak Live Monitoring (0008)
+
+Apply `migrations/0008_per_user_thingspeak_channels.sql` to the linked Supabase project before deploying the updated backend. It creates a private `solar_channels` table. Only the backend service-role client can read or write this table; browser clients cannot retrieve ThingSpeak Read API keys.
+
+Each HelioMind account can link one unique ThingSpeak channel. The backend syncs readings into `sensor_readings` using the authenticated user's ID, and all monitoring queries remain scoped to that ID.

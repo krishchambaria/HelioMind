@@ -231,9 +231,10 @@ def _log_channel_labels(channel) -> None:
                     ", ".join(f"{field}->{name}" for name, (field, _) in FIELD_MAP.items()))
 
 
-def fetch_feeds(results: int, start: datetime | None = None) -> list[dict]:
+def fetch_feeds(results: int, start: datetime | None = None, channel_override: str | None = None, key_override: str | None = None) -> list[dict]:
     s = get_settings()
-    channel, key = channel_id(), read_key()
+    channel = channel_override if channel_override is not None else channel_id()
+    key = key_override if key_override is not None else read_key()
     if not channel:
         logger.error("ThingSpeak request not sent: THINGSPEAK_CHANNEL_ID is not set")
         raise ThingSpeakError("ThingSpeak channel is not configured")
@@ -291,37 +292,33 @@ def _latest_stored(user_id: str) -> datetime | None:
     return _timestamp(res.data[0]["recorded_at"]) if res.data else None
 
 
-def sync(user_id: str) -> None:
-    """Pull new ThingSpeak entries into sensor_readings for the channel owner.
+_user_attempts: dict[str, float] = {}
 
-    Throttled to one upstream call per thingspeak_min_sync_seconds. Failures are recorded (see last_error)
-    and never raised, so the API keeps serving the readings already stored.
-    """
-    global _last_attempt, _last_error
+def sync(user_id: str) -> None:
+    """Pull readings only from the ThingSpeak channel linked to this authenticated account."""
+    global _last_error
+    from app.services.solar_channel import get_credentials
     s = get_settings()
-    if not is_configured():
-        missing = missing_config()
-        if missing:
-            warn_misconfigured(missing)
+    try:
+        credentials = get_credentials(user_id)
+    except Exception:
+        logger.exception("Could not load ThingSpeak credentials for authenticated account")
         return
-    if not is_owner(user_id):
-        _log_throttled(
-            f"not-owner:{user_id}", logging.INFO,
-            "ThingSpeak sync skipped: signed-in user %s is not THINGSPEAK_OWNER_USER_ID (%s). Only that account "
-            "receives the channel's readings.", _short(user_id), _short(owner_user_id()),
-        )
+    if not credentials:
         return
+    channel, key = str(credentials["channel_id"]), str(credentials["read_api_key"])
     with _lock:
         now = time.monotonic()
-        if _last_attempt and now - _last_attempt < s.thingspeak_min_sync_seconds:
+        previous_attempt = _user_attempts.get(user_id, 0.0)
+        if previous_attempt and now - previous_attempt < s.thingspeak_min_sync_seconds:
             return
-        _last_attempt = now
+        _user_attempts[user_id] = now
         try:
             last = _latest_stored(user_id)
             if last is None:
-                feeds = fetch_feeds(s.thingspeak_backfill_results)
+                feeds = fetch_feeds(s.thingspeak_backfill_results, channel_override=channel, key_override=key)
             else:
-                feeds = fetch_feeds(MAX_RESULTS, start=last)
+                feeds = fetch_feeds(MAX_RESULTS, start=last, channel_override=channel, key_override=key)
             rows, unusable, already_stored = [], 0, 0
             for feed in feeds:
                 row = parse_feed(feed)
@@ -333,14 +330,14 @@ def sync(user_id: str) -> None:
                     rows.append({"user_id": user_id, **row})
             rows.sort(key=lambda r: r["recorded_at"])
             for i in range(0, len(rows), INSERT_CHUNK):
-                get_supabase().table("sensor_readings").insert(rows[i : i + INSERT_CHUNK]).execute()
+                get_supabase().table("sensor_readings").insert(rows[i:i + INSERT_CHUNK]).execute()
             _last_error = None
             _report_sync(feeds, rows, unusable, already_stored, last)
-        except ThingSpeakError as exc:  # already logged with status/reason where it was raised
+        except ThingSpeakError as exc:
             _last_error = str(exc)
-        except Exception as exc:  # Supabase unavailable or not configured
+        except Exception as exc:
             _last_error = "Readings could not be stored"
-            logger.exception("ThingSpeak readings could not be stored in sensor_readings", exc_info=exc)
+            logger.exception("ThingSpeak readings could not be stored for account %s", _short(user_id), exc_info=exc)
 
 
 def _report_sync(feeds: list, rows: list, unusable: int, already_stored: int, last: datetime | None) -> None:

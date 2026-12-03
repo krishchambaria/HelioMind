@@ -101,18 +101,33 @@ class ThingSpeakReadingSource(SupabaseReadingSource):
     Only the channel owner (THINGSPEAK_OWNER_USER_ID) is synced; other users see their own stored rows.
     """
 
+    @staticmethod
+    def _has_channel(user_id: str) -> bool:
+        from app.services.solar_channel import get_credentials
+        return bool(get_credentials(user_id))
+
     def latest(self, user_id, count=2):
+        if not self._has_channel(user_id):
+            return []
         thingspeak.sync(user_id)
         return super().latest(user_id, count)
 
     def history(self, user_id, start, end, limit, offset):
+        if not self._has_channel(user_id):
+            return [], 0
         thingspeak.sync(user_id)
         return super().history(user_id, start, end, limit, offset)
 
     def status(self, user_id):
+        if not self._has_channel(user_id):
+            return StatusResponse(
+                connection="no_data", source="hardware", monitoring_active=False,
+                sensors=[SensorStatus(name=f, available=None) for f in FIELDS],
+                messages=["Connect your ThingSpeak channel to view your solar panel readings."],
+            )
         result = super().status(user_id)
         error = thingspeak.last_error()
-        if error and thingspeak.is_owner(user_id):
+        if error:
             result.messages = [*result.messages, f"{error}. Showing the last stored readings."]
         return result
 
@@ -128,10 +143,5 @@ class IncompleteThingSpeakSource(SupabaseReadingSource):
 
 
 def get_reading_source() -> ReadingSource:
-    if thingspeak.is_configured():
-        return ThingSpeakReadingSource()
-    missing = thingspeak.missing_config()
-    if missing:
-        thingspeak.warn_misconfigured(missing)  # logged (throttled) with the exact variable names
-        return IncompleteThingSpeakSource()
-    return SupabaseReadingSource()
+    # ThingSpeak credentials are stored per authenticated account.
+    return ThingSpeakReadingSource()

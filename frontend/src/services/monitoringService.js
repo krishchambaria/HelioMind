@@ -14,3 +14,7 @@ export const getReadingHistory = (token, params = {}, signal) => {
   const query = qs.toString();
   return get(`/history${query ? `?${query}` : ''}`, token, signal);
 };
+
+export const getSolarChannel = (token, signal) => apiClient.get('/monitoring/channel', { token, signal });
+export const saveSolarChannel = (token, body) => apiClient.put('/monitoring/channel', body, { token });
+export const disconnectSolarChannel = (token) => apiClient.delete('/monitoring/channel', { token });
